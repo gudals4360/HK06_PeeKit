@@ -306,7 +306,7 @@ function applyMode() {
 }
 
 /* ─────────── 클릭 통과 판정 ─────────── */
-const HIT = '.shelf-list,.shelf-more,#bookmark-pet,.tab,.subs,.sheet.open,.bubble,.peek.open,.toast,.modal';
+const HIT = '#peekit-coach,.shelf-list,.shelf-more,#bookmark-pet,.tab,.subs,.sheet.open,.bubble,.peek.open,.toast,.modal';
 function setInter(on) { if (on !== interactive) { interactive = on; api.setInteractive(on); } }
 let memoPointer = null;
 let memoNativeDrag = false;
@@ -709,6 +709,7 @@ function blankNote(sectionId) {
   return { id: uid(), theme: THEMES[idx].id, sectionId: sec, secManual: !!sec, title: '', text: '', keyword: '', kwManual: false, summary: [], events: [], photos: [], stickers: [], aiSource: '', createdAt: Date.now(), viewedAt: Date.now(), orgHash: '' };
 }
 function newNote(focus = true, sectionId) {
+  coachSignal('new');
   const n = blankNote(sectionId);
   S.notes.unshift(n); save(); openNote(n.id);
   if (focus) setTimeout(() => { const t = $('#sheet .body'); t && t.focus(); }, 80);
@@ -1115,6 +1116,7 @@ function openRecentMemo() {
   else toast({title:'아직 열 메모가 없어요.', body:'글이나 사진을 건네면 여기서 다시 열 수 있어요.', ttl:4000});
 }
 async function openPhotoNote(files, newMemo = false) {
+  coachSignal('feed');
   const existing = !newMemo && openId && byId(openId);
   if (existing) {
     if (viewerKeys) closeViewer();
@@ -1136,6 +1138,7 @@ async function openPhotoNote(files, newMemo = false) {
   openNote(note.id);
 }
 async function feedContent({ text, imageUrl }) {
+  coachSignal('feed');
   if (imageUrl) {
     try {
       let blob;
@@ -1476,6 +1479,69 @@ function openTutorial() {
   show(0); updateHit(); api.focus();
 }
 
+/* 처음 실행 안내: 펫에게 건네기 → 우클릭 → 새 메모·대시보드. 보여주고 직접 해 보게 한다. */
+let coach = null;
+function coachSignal(kind) { coach?.signal(kind); }
+function openCoach(onEnd) {
+  if (coach) return;
+  const mod = info.platform === 'darwin' ? '⌘' : 'Ctrl';
+  const petArt = () => h('span', { class:'coach-pet', html:C.charHTML(S.settings.character, S.settings.customChar) });
+  const mouse = () => h('span', { class:'coach-mouse', 'aria-hidden':'true' }, h('i'), h('b'));
+  const demos = {
+    feed: () => h('div', { class:'coach-demo demo-feed', 'aria-hidden':'true' }, h('span', { class:'coach-chip' }, '회의자료 준비'), petArt()),
+    dock: () => h('div', { class:'coach-demo demo-dock', 'aria-hidden':'true' }, petArt(), mouse(),
+      h('span', { class:'coach-tabs' }, h('em', {}, '업무'), h('em', {}, '생활'), h('em', {}, '아이디어'))),
+    use: () => h('div', { class:'coach-demo demo-use', 'aria-hidden':'true' },
+      h('span', { class:'coach-icon board b2' }, h('i', {}, iel('board', 18)), h('small', {}, '대시보드')),
+      h('span', { class:'coach-icon add b1' }, h('b', {}, '＋'), h('small', {}, '새 메모'))),
+    end: () => h('div', { class:'coach-demo demo-end', 'aria-hidden':'true' }, h('span', { class:'coach-btn' }, iel('gear', 16), '설정'), h('span', {}, '→ 튜토리얼 다시 보기')),
+  };
+  const steps = [
+    { id:'feed', title:'글이나 사진을 펫 위에 끌어다 놓아 보세요',
+      text:'위처럼 글을 드래그해서 선택한 뒤 펫 위에 놓으면, 펫이 먹고 메모를 만들어 줘요. 사진 파일도 돼요.',
+      note:'참, 복사한 뒤 펫 위에서 ' + mod + '+V를 눌러도 메모가 만들어져요!', done:'펫이 메모를 만들었어요!' },
+    { id:'dock', title:'펫을 우클릭해 보세요',
+      text:'마우스 오른쪽 버튼을 누르면 옆에 정리된 메모(책갈피)가 펼쳐져요. 다시 누르면 접혀요.', done:'책갈피가 펼쳐졌어요!' },
+    { id:'use', title:'새 메모를 쓰거나 대시보드를 열어 보세요',
+      text:'책갈피 맨 위의 검은 칸을 누르면 대시보드가 열리고, 그 옆의 점선 ＋ 칸을 누르면 새 메모를 쓸 수 있어요.', done:'좋아요! 이제 쓸 준비가 됐어요.' },
+    { id:'end', title:'더 자세한 사용법은 설정에 있어요',
+      text:'대시보드 오른쪽 위의 ⚙ 설정에서 ‘튜토리얼 다시 보기’를 누르면 검색, 버리기 같은 방법도 볼 수 있어요.' },
+  ];
+  let i = 0, doneStep = false, since = 0, timer = 0;
+  const progress = h('small'), title = h('h2', { id:'coach-title' }), text = h('p'), note = h('p', { class:'coach-note' }),
+    status = h('p', { class:'coach-status', role:'status' }), demoBox = h('div');
+  const skip = h('button', { type:'button', class:'btn', onclick:() => finish() }, '건너뛰기');
+  const next = h('button', { type:'button', class:'btn primary', onclick:() => go(i + 1) }, '다음');
+  const panel = h('div', { id:'peekit-coach', role:'dialog', 'aria-labelledby':'coach-title' },
+    h('header', {}, progress, skip), demoBox, title, text, note, status, h('footer', {}, next));
+  function go(n) {
+    clearTimeout(timer);
+    if (n >= steps.length) { finish(); return; }
+    i = n; doneStep = false; since = Date.now();
+    const st = steps[i];
+    progress.textContent = st.id === 'end' ? '안내 끝' : '시작 가이드 · ' + (i + 1) + ' / 3';
+    title.textContent = st.title; text.textContent = st.text;
+    note.textContent = st.note || ''; note.hidden = !st.note;
+    status.textContent = st.id === 'end' ? '' : '직접 해 보세요. 못 하겠으면 ‘다음’을 눌러도 돼요.';
+    next.textContent = st.id === 'end' ? '마치기' : '다음';
+    skip.hidden = st.id === 'end';
+    demoBox.replaceChildren(demos[st.id]());
+    updateHit();
+  }
+  function finish() {
+    clearTimeout(timer); coach = null; panel.remove(); updateHit(); onEnd?.();
+  }
+  panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); finish(); } });
+  coach = { signal(kind) {
+    const st = steps[i];
+    if (doneStep || !st || Date.now() - since < 2500) return;
+    if (!(st.id === kind || (st.id === 'use' && (kind === 'new' || kind === 'board')))) return;
+    doneStep = true; status.textContent = '✓ ' + st.done;
+    timer = setTimeout(() => go(i + 1), st.id === 'use' ? 1800 : 1500);
+  } };
+  document.body.append(panel); go(0);
+}
+
 /* 처음 실행: 펫이 사용법을 한 번 말해 준다. */
 function welcomeFirstRun() {
   const speaker = activePetId || petIdFor(S.settings.character) || S.settings.character;
@@ -1757,6 +1823,7 @@ function toggleDock() {
     summoned = false; dockFolded = true;
   } else { dockFolded = false; summoned = true; }
   applyMode(); renderTabs(); setMood('talk', 700);
+  if (!dockFolded) coachSignal('dock');
 }
 function toggleMenu() {
   if (bubble.open && bubble.menu) closeBubble(); else { openMenu(); api.focus(); }
@@ -2479,6 +2546,7 @@ function mergeControls() {
 }
 let viewingTrash = false;
 function openBoard(filter, date = new Date()) {
+  coachSignal('board');
   letterView = false;
   viewingTrash = false;
   overviewDay = startOfDay(date);
@@ -3426,10 +3494,7 @@ async function boot() {
     if (state?.present && species && activePetId !== species) await refreshPetControls('show', species);
   }
   save();
-  if (firstRun || info.args?.includes('--tutorial')) {
-    openTutorial();
-    if (firstRun) $('#peekit-guide').addEventListener('close', e => { if (e.target.returnValue !== 'write') welcomeFirstRun(); }, { once:true });
-  }
+  if (firstRun || info.args?.includes('--tutorial')) openCoach(firstRun ? welcomeFirstRun : undefined);
   tick(); setInterval(tick, 5000);
   // 디버그/스크린샷용 훅
   window.__mk = { selectCharacter, paperOf, S: () => S, openNote, newNote, toggleDock, openPeek, openSettings, toggleAgenda, say, closeAll, askAssistant, setMood, applyMode, openBoard, closeBoard, toggleSection, toggleMenu, setCtx: (c) => { ctx = c; applyMode(); } };

@@ -264,3 +264,43 @@
 @media (max-width:460px) {
   .guide-tips > div { grid-template-columns:1fr; gap:2px; }
 }
+
+/* 처음 실행 안내(코치): 모달이 아니라 화면 아래에 떠서, 펫과 책갈피를 직접 써 보게 한다 */
+#peekit-coach {
+  position:fixed; left:50%; bottom:72px; transform:translateX(-50%); z-index:2147483000;
+  box-sizing:border-box; width:min(430px, calc(100% - 28px)); padding:14px 18px 16px;
+  border:1px solid var(--mikkang-line,#c4bcae); border-radius:14px; background:var(--mikkang-paper,#fffaf0);
+  color:var(--mikkang-ink,#39372f); font-family:var(--f-ui,sans-serif); box-shadow:0 10px 38px #33260f2e; pointer-events:auto;
+}
+#peekit-coach header, #peekit-coach footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#peekit-coach footer { justify-content:flex-end; margin-top:10px; }
+#peekit-coach h2 { font:600 18px/1.4 var(--f-display,sans-serif); margin:8px 0 4px; }
+#peekit-coach p { margin:0 0 6px; line-height:1.6; word-break:keep-all; overflow-wrap:anywhere; }
+#peekit-coach .coach-note { font-size:.92em; opacity:.85; }
+#peekit-coach .coach-status { min-height:1.6em; font-weight:600; color:var(--mikkang-accent,#b5532a); }
+.coach-demo { position:relative; height:76px; margin:8px 0 2px; border-radius:10px; background:#00000008; overflow:hidden; display:flex; align-items:center; justify-content:center; gap:14px; }
+.coach-pet, .coach-pet > * { display:inline-block; width:48px; height:48px; object-fit:contain; }
+.coach-chip { position:absolute; left:18%; top:26px; padding:4px 10px; border-radius:6px; background:#fff3b0; border:1px solid #d8c870; font-size:13px; animation:coach-drag 3s ease-in-out infinite; }
+.demo-feed .coach-pet { position:absolute; right:18%; top:14px; animation:coach-eat 3s ease-in-out infinite; }
+.coach-mouse { position:relative; width:26px; height:38px; border:2px solid currentColor; border-radius:13px; overflow:hidden; }
+.coach-mouse i { position:absolute; left:50%; top:0; width:2px; height:15px; background:currentColor; }
+.coach-mouse b { position:absolute; right:0; top:0; width:50%; height:16px; background:var(--mikkang-accent,#b5532a); animation:coach-blink 1.6s steps(1) infinite; }
+.coach-tabs { display:flex; flex-direction:column; gap:3px; animation:coach-slide 1.6s ease-out infinite; }
+.coach-tabs em { font-style:normal; font-size:11px; padding:2px 8px; border-radius:6px 0 0 6px; background:#cfe3f7; border:1px solid #9bbbd8; }
+.coach-btn { padding:6px 12px; border-radius:8px; border:1px solid var(--mikkang-line,#c4bcae); background:#fff; font-size:13px; display:inline-flex; align-items:center; gap:4px; }
+.coach-icon { display:inline-flex; flex-direction:column; align-items:center; gap:3px; font-size:11px; }
+.coach-icon > :first-child { box-sizing:border-box; width:38px; height:38px; display:grid; place-items:center; border-radius:10px; }
+.coach-icon.add > b { border:2px dashed #7d8a99; font-size:20px; font-weight:400; color:#5a6675; background:#fff; }
+.coach-icon.board > i { background:#2b2f36; color:#fff; }
+.coach-icon.board > i svg { width:18px; height:18px; stroke:currentColor; }
+.demo-use .b1 > :first-child { animation:coach-pulse 2.4s ease-in-out infinite; }
+.demo-use .b2 > :first-child { animation:coach-pulse 2.4s ease-in-out 1.2s infinite; }
+@keyframes coach-drag { 0%,15% { transform:translate(0,0); opacity:1; } 60% { transform:translate(150px,0) scale(.9); opacity:1; } 75%,100% { transform:translate(165px,4px) scale(.2); opacity:0; } }
+@keyframes coach-eat { 0%,60% { transform:scale(1); } 70% { transform:scale(1.18); } 85%,100% { transform:scale(1); } }
+@keyframes coach-blink { 0%,50% { opacity:1; } 50.01%,100% { opacity:.15; } }
+@keyframes coach-slide { 0%,35% { transform:translateX(30px); opacity:0; } 70%,100% { transform:translateX(0); opacity:1; } }
+@keyframes coach-pulse { 0%,100% { box-shadow:0 0 0 0 transparent; } 40% { box-shadow:0 0 0 4px var(--mikkang-accent,#b5532a)66; } }
+@media (prefers-reduced-motion:reduce) {
+  .coach-chip, .demo-feed .coach-pet, .coach-mouse b, .coach-tabs, .demo-use .coach-icon > :first-child { animation:none; }
+  .coach-chip { transform:translate(60px,0); }
+}
