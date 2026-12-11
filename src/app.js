@@ -65,31 +65,8 @@ const themePack = () => (S?.settings.themePack === 'portrait' && portraitTheme) 
 const voiceFor = (id = S.settings.character) => (C.CHARS[id] || Object.values(C.CHARS).find((c) => c.petId === id))?.voice;
 const voiceLine = (key, values, fallback, id) => voiceFor(id)?.[key]?.(values) ?? fallback;
 let activePetId;
-function autoPaperEnabled(note) {
-  return note.matchPaper ?? !(note.paperColor || note.paperShape);
-}
-const paperKinds = [{kind:"schedule", words:/회의|미팅|약속|예약|마감|일정|발표|면접|진료/, bg:"#eaf3ff", tab:"#aeccef", ink:"#304861", radius:"5px 15px 5px 5px"},
-  {kind:"list", words:/장보기|장볼|준비물|체크리스트|할\s*일|살\s*것|구매|쇼핑|(?:^|\n)\s*(?:[-•]|\[[ xX]?\])\s+/m, bg:"#e7f5eb", tab:"#afd6bc", ink:"#304e3a", radius:"4px"},
-  {kind:"idea", words:/아이디어|떠오른|브레인스토밍|구상|기획안|영감/, bg:"#f2ebfc", tab:"#d0b6e9", ink:"#503d64", radius:"18px 18px 5px 18px"},
-  {kind:"diary", words:/일기|감사|기분|소감|고마|오늘의 기록|편지/, bg:"#fff0ee", tab:"#ecb9b3", ink:"#61413e", radius:"20px"}];
-function suggestedPaper(note, dark) {
-  if (!note || !autoPaperEnabled(note)) return null;
-  const title = String(note.title || '').trim();
-  const body = String(note.text || '').slice(0, 3000);
-  const kind = paperKinds.find(k => k.words.test(title)) || paperKinds.find(k => k.words.test(body)) ||
-    (note.events?.length ? paperKinds[0] : null);
-  if (!kind) return null;
-  const color = dark ? {bg:kind.ink, tab:kind.ink, ink:kind.bg} : {};
-  return {...kind,...color,id:'auto-'+kind.kind,shape:'auto-'+kind.kind,tape:kind.tab};
-}
 function paperOf(n) {
-  const suggested = suggestedPaper(n, themePack()?.id === 'mono-sketch-dark');
   const tp = themePack(), cs = tp && tp.noteColors;
-  if (suggested) {
-    if (tp?.id !== 'portrait') return suggested;
-    const color = cs[paperKinds.findIndex(k => k.kind === suggested.kind)];
-    return { ...suggested, bg:color.bg, tab:color.tab, tape:color.tape, ink:color.ink };
-  }
   if (!n || !cs || !cs.length) return null;
   const seed = [...String(n.id)].reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
   const c = cs.find((x) => x.id === n.paperColor) || cs[seed % cs.length];
@@ -252,23 +229,6 @@ const secColor = (x) => {
   return colors[(x.color || 0) % colors.length];
 };
 const notesIn = (id) => S.notes.filter((n) => secIdOf(n) === id);
-const SEC_HINTS = [
-  [/업무|회사|일|프로젝트|직장|학교|공부/, /회의|미팅|발표|제출|마감|보고|기획|업무|자료|출장|메일|프로젝트|고객|계약|과제|시험|수업/],
-  [/생활|일상|집|개인|가족/, /장보기|마트|병원|치과|택배|청소|운동|약속|생일|가족|요리|은행|결제|예약|여행|우유|빨래|약/],
-  [/아이디어|생각|영감|메모/, /아이디어|후보|생각|영감|이름|떠오른/],
-];
-// 할 일이 여러 개 섞인 메모도 맞게 넣도록, 처음 걸리는 섹션이 아니라 단서가 가장 많은 섹션을 고른다.
-function guessSection(n) {
-  const text = `${n.keyword} ${n.title} ${n.text}`;
-  let best = '', bestScore = 0;
-  for (const [nameRe, textRe] of SEC_HINTS) {
-    const x = S.sections.find((y) => nameRe.test(y.name));
-    if (!x) continue;
-    const score = (text.match(new RegExp(textRe.source, 'g')) || []).length;
-    if (score > bestScore) { best = x.id; bestScore = score; }
-  }
-  return best;
-}
 function addSection(name) {
   name = P.shortSectionName(String(name || '')); if (!name) return null;
   const ex = S.sections.find((x) => x.name === name); if (ex) return ex;
@@ -418,6 +378,7 @@ function renderTabs() {
     const tab = h('button', { class: 'tab sec' + (exp ? ' exp' : '') + (list.some((n) => n.ring) ? ' ring' : ''), type: 'button', 'data-sec': x.id, 'aria-expanded': String(exp), title: `${x.originalName || x.name} · 메모 ${list.length}개 (눌러서 ${exp ? '접기' : '펼치기'})`, style: `--tc:${c.bg};--ti:${c.ink};--count-width:${Math.max(14, 6 + String(list.length).length * 7)}px`, onclick: () => toggleSection(x.id) },
       h('span', { class: 'k' }, h('span', { class: 'sname' }, x.name)),
       h('span', { class: 'section-count' }, String(list.length)));
+    if (x.id) bindTrashDrag(tab, null, x);
     bindImageDrop(tab, () => null, () => newNote(false, x.id)); // @pet-tip section:photo 사진으로 새 메모를 만들려면 사진 파일을 원하는 섹션 책갈피 위에 놓아
     const group = h('div',{class:'shelf-group'});
     dock.append(group); group.append(tab);
@@ -434,9 +395,9 @@ function renderTabs() {
       group.append(wrap);
       if (list.length > 2) {
         group.append(h('button',{class:'shelf-more',type:'button','aria-expanded':String(shelfListId===x.id),
-          'aria-label':`${x.name}의 나머지 메모 ${list.length-2}개`,
-          title:`나머지 메모 ${list.length-2}개`,
-          onclick:()=>{shelfQuery='';shelfListId=shelfListId===x.id?null:x.id;renderTabs();$('.shelf-list input')?.focus();}},'+'+(list.length-2)));
+          'aria-label':shelfListId===x.id ? `${x.name} 메모 목록 접기` : `${x.name} 전체 보기`,
+          title:shelfListId===x.id ? '목록 접기' : '전체 보기',
+          onclick:()=>{shelfQuery='';shelfListId=shelfListId===x.id?null:x.id;renderTabs();$('.shelf-list input')?.focus();}},shelfListId===x.id ? '접기' : '전체 보기'));
         if(shelfListId===x.id) renderShelfList(x,list);
       }
     }
@@ -512,6 +473,23 @@ const memoTabFeatures = [
 function bindMemoTab(tab, note) {
   for (const feature of memoTabFeatures) feature.bind(tab, note);
 }
+function removeSection(x) {
+  for (const n of notesIn(x.id)) { n.sectionId = ''; n.secManual = false; }
+  S.sections = S.sections.filter((y) => y !== x); if (openSec === x.id) openSec = null;
+  save(); renderTabs(); if (modalKind === 'board') renderBoard();
+}
+function confirmRemoveSection(x) {
+  const count = notesIn(x.id).length;
+  toast({ title: `‘${x.name}’ 섹션을 삭제할까요?`,
+    body: count ? `메모 ${count}개는 지우지 않고 ‘분류 없음’으로 옮겨요.` : '빈 섹션이에요.',
+    actions: [{ label: '삭제', primary: true, run: () => removeSection(x) }, { label: '취소', run: () => {} }], ttl: 10000 });
+}
+/** 메모를 작업 표시줄로 내린다 (Windows). 작업 표시줄 단추를 누르면 다시 열린다. */
+function minimizeNote(n) {
+  if (openId !== n.id) openNote(n.id);
+  closeNote();
+  if (byId(n.id)) api.minimizeMemo(n.id, memoTitle(n) || '새 메모');
+}
 function fullscreenPreferences() {
   const { hideForGames, hideForBrowserFullscreen, hideForPlayerFullscreen } = S.settings;
   return { hideForGames, hideForBrowserFullscreen, hideForPlayerFullscreen };
@@ -519,15 +497,15 @@ function fullscreenPreferences() {
 function memoFeatureSettings() {
   return { memoTips: memoTabFeatures.map(({ id, instruction }) => ({ id, instruction })), overviewCards: visibleOverviewCards() };
 }
-function bindTrashDrag(tab, note) {
-  let press, moved = false;
+function bindTrashDrag(tab, note, section) {
+  let press, moved = false, original = '';
   const label = $('.k', tab);
   const lift = e => Math.max(0, press.y - e.clientY);
   const upward = e => lift(e) > Math.abs(e.clientX - press.x);
   const ready = e => upward(e) && lift(e) >= 36;
   tab.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !e.isPrimary) return;
-    press = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; original = label.innerHTML;
     tab.setPointerCapture(e.pointerId);
   });
   tab.addEventListener('pointermove', (e) => {
@@ -538,7 +516,7 @@ function bindTrashDrag(tab, note) {
     tab.classList.toggle('trash-ready', armed);
     tab.style.translate = '0 ' + (-Math.min(32, lift(e) * .55)) + 'px';
     tab.style.opacity = String(1 - Math.min(.32, lift(e) / 120));
-    label.textContent = armed ? '버리기' : memoTitle(note) || '새 메모';
+    if (armed) label.textContent = section ? '삭제' : '버리기'; else label.innerHTML = original;
   });
   const finish = (e) => {
     if (press?.id !== e.pointerId) return;
@@ -546,7 +524,7 @@ function bindTrashDrag(tab, note) {
     press = null;
     if (!moved) return;
     dragging = false; updateHit();
-    if (drop) {
+    if (drop && !section) {
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
         const rect = tab.getBoundingClientRect();
         const ghost = tab.cloneNode(true);
@@ -569,7 +547,8 @@ function bindTrashDrag(tab, note) {
     tab.classList.remove('trash-ready');
     tab.style.translate = '';
     tab.style.opacity = '';
-    label.textContent = memoTitle(note) || '새 메모';
+    label.innerHTML = original;
+    if (drop) confirmRemoveSection(section);
   };
   tab.addEventListener('pointerup', finish);
   tab.addEventListener('pointercancel', finish);
@@ -577,7 +556,7 @@ function bindTrashDrag(tab, note) {
   tab.addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; }
   }, true);
-  tab.title = (tab.title || '메모') + ' · 위로 끌어올려 휴지통에 보내기';
+  tab.title = (tab.title || '메모') + (section ? ' · 위로 끌어올려 섹션 삭제' : ' · 위로 끌어올려 휴지통에 보내기');
 }
 
 function setTabText(n) { const b = $(`.tab[data-id="${n.id}"] .k`); if (b) b.textContent = displayTitle(n); }
@@ -588,14 +567,14 @@ const pendingPhotos = new Map();
 let quitAfterPhotos = false;
 function commitCurrent(n = openId && byId(openId), quickSave = false) {
   if (!n) return;
-  if (isEmpty(n)) { if (pendingPhotos.has(n)) return; S.notes = S.notes.filter((x) => x !== n); return; }
+  if (isEmpty(n)) { if (pendingPhotos.has(n)) return; S.notes = S.notes.filter((x) => x !== n); coachSignal('empty'); return; }
   if (!memoTitle(n).trim() && n.text.trim()) n.keyword = P.guessKeyword(n.text, '');
   if (!n.summary.length && n.text.trim()) n.summary = P.summarize(n.text);
   const previousSection = secIdOf(n);
-  if (!n.secManual && !previousSection) n.sectionId = guessSection(n);
   if (quickSave || previousSection !== secIdOf(n) || (!n.secManual && !previousSection && !filingNotices.has(n))) {
     showFilingNotice(n, quickSave);
   }
+  coachSignal('fold', n);
   // 자동화: 내용이 바뀐 채로 접으면 비서가 알아서 정리하고 알람까지 맞춘다
   if (S.settings.autoOrganize && (n.text.trim() || (canOrganize() && n.photos.length)) && n.orgHash !== noteHash(n)) organizeNote(n, { auto: true });
 }
@@ -678,6 +657,7 @@ function playNoteOpenSound() {
 }
 function openNote(id) {
   const n = byId(id); if (!n) return;
+  api.restoreMemo?.(id);
   if (openId !== id) playNoteOpenSound();
   shelfListId=null;
   const weeks = Math.floor((Date.now() - (n.viewedAt || n.createdAt)) / (7 * DAYMS));
@@ -863,7 +843,7 @@ function renderCard(n) {
       renderCard(n); renderTabs();
       save();
     } }, tp.paperShapes.map((shape) => h('option', { value: shape, selected: shape === pp.shape }, tp.paperLabels?.[shape] ?? shape)));
-  const content = h('div', { class: 'content' }, basic ? null : titleInput, h('div', { class: 'ttlrow' }, sectionPicker(n), basic ? null : sizePicker, basic ? null : paperShape, h('label', {class:'match-paper'}, h('input', {type:'checkbox', checked:autoPaperEnabled(n), onchange:e=>{ n.matchPaper=e.target.checked; save(); renderCard(n); renderTabs(); }}), '내용에 맞추기')));
+  const content = h('div', { class: 'content' }, basic ? null : titleInput, h('div', { class: 'ttlrow' }, sectionPicker(n), basic ? null : sizePicker, basic ? null : paperShape));
   const writing = h('div', { class: 'note-writing' }, body);
   content.append(writing);
   content.append(h('div', { class: 'chips', id: 'chips' }));
@@ -886,13 +866,15 @@ function renderCard(n) {
       toast({title:r.ok?'노션 앨범에 담았어요.':r.error || '노션 저장을 확인하세요.',ttl:4500});
     } finally {button.disabled=false;}
   }},'앨범에 담기') : null;
-  const delBtn = h('button', { class: 'btn icon del', type: 'button', 'aria-label': '휴지통으로 보내기', title: '휴지통으로 보내기', onclick: () => trashNote(n) }, iel('trash', 16));
+  const delBtn = h('button', { class: basic ? 'basic-icon del' : 'btn icon del', type: 'button', 'aria-label': '휴지통으로 보내기', title: '휴지통으로 보내기', onclick: () => trashNote(n) }, iel('trash', 16));
+  const minBtn = api.minimizeMemo && info.platform === 'win32' ? h('button', { class: basic ? 'basic-icon' : 'btn icon', type: 'button', 'aria-label': '메모 내리기', title: '작업 표시줄로 내리기', onclick: () => minimizeNote(n) }, '─') : null;
   const bar = h('div', { class: 'bar' }, pal,
     h('div', { class: 'row' },
+      basic ? null : minBtn,
       basic ? null : h('button', { class: 'btn icon fold', type: 'button', 'aria-label': '책갈피로 접기', title: '책갈피로 접기', onclick: closeNote, html: ico('fold', 16) }),
       basic ? albumButton : filePicker({ cls: 'btn', title: '내 컴퓨터에서 사진 고르기', onFiles: (fs) => addPhotos(n, fs) }, iel('image', 16), '사진'),
       h('button', { class: 'btn', type: 'button', 'aria-haspopup': 'menu', onclick: () => { pal.hidden = !pal.hidden; } }, iel('star', 16), '스티커'),
-      h('span', { style: 'margin-left:auto' }), aiBtn, basic ? delBtn : null),
+      h('span', { style: 'margin-left:auto' }), aiBtn),
     basic ? null : h('div', { class: 'row' },
       h('span', { class: 'lbl' }, '스타일'),
       THEMES.map((x) => h('button', { class: 'sw', type: 'button', 'aria-label': x.name, title: x.name, 'aria-pressed': String(x.id === n.theme), style: `background:${x.clip.c}`, onclick: () => { n.theme = x.id; save(); renderCard(n); renderTabs(); } })),
@@ -907,7 +889,7 @@ function renderCard(n) {
       } }, '⋯');
     card.prepend(h('header', { class: 'basic-note-head' },
       h('button', { class: 'basic-icon', type: 'button', 'aria-label': '새 메모', title: '새 메모', onclick: () => newNote(), html: ico('plus', 16) }),
-      titleInput, menu,
+      titleInput, delBtn, menu, minBtn,
       h('button', { class: 'basic-icon', type: 'button', 'aria-label': '메모 닫기', title: '메모 닫기', onclick: closeNote, html: ico('x', 16) })));
     editor.toolbar.append(filePicker({ cls: 'basic-photo', title: '사진 첨부', label: '사진 첨부', onFiles: onImages }, iel('image', 16)));
     if (pp && tp?.noteColors?.length > 1) editor.toolbar.append(h('span', { class: 'paper-colors', role: 'group', 'aria-label': '메모지 색' },
@@ -1001,7 +983,7 @@ function sectionPicker(n, onChange) {
   };
   function draw() {
     const x = secOf(n), c = secColor(x);
-    const sel = h('select', { class: 'secsel', 'aria-label': '분류(섹션)', title: !n.secManual && !secIdOf(n) ? '메모를 접으면 내용에 맞춰 자동 분류해요.' : '이 메모를 넣을 섹션', style: `--tc:${c.bg};--ti:${c.ink}`,
+    const sel = h('select', { class: 'secsel', 'aria-label': '분류(섹션)', title: !n.secManual && !secIdOf(n) ? '섹션을 직접 골라요.' : '이 메모를 넣을 섹션', style: `--tc:${c.bg};--ti:${c.ink}`,
       onchange: (e) => {
         if (e.target.value !== '__new') { setSec(e.target.value); return; }
         const fin = (ok) => { if (!inp.isConnected) return; const ns = ok ? addSection(inp.value) : null; if (ns) setSec(ns.id); else draw(); };
@@ -1010,9 +992,8 @@ function sectionPicker(n, onChange) {
           onblur: () => setTimeout(() => fin(true), 120) });
         wrap.replaceChildren(inp); inp.focus();
       } },
-      !onChange && !n.secManual && !secIdOf(n) ? h('option', { disabled:true, selected:true }, '접으면 자동 분류') : null,
       S.sections.map((y) => h('option', { value: y.id, selected: y.id === secIdOf(n) }, y.name)),
-      h('option', { value: '', selected: !secIdOf(n) && (!!onChange || n.secManual) }, '분류 없음'),
+      h('option', { value: '', selected: !secIdOf(n) }, '분류 없음'),
       h('option', { value: '__new' }, '＋ 새 섹션 만들기…'));
     wrap.replaceChildren(iel('folder', 14), sel);
   }
@@ -1138,6 +1119,7 @@ async function openPhotoNote(files, newMemo = false) {
   openNote(note.id);
 }
 async function feedContent({ text, imageUrl }) {
+  if (coach && imageUrl === coach.sample.url) { addCoachSample(coach.sample); return; }
   coachSignal('feed');
   if (imageUrl) {
     try {
@@ -1409,7 +1391,7 @@ function openTutorial() {
       tips:[
         ['첫 노트 쓰기', '책갈피의 +를 눌러 본문을 입력하세요.'],
         ['다음 노트 만들기', '작성 중에 ' + mod + '+Enter를 누르면 쓰던 내용이 남고 새 노트에 커서가 놓여요.'],
-        ['접고 분류하기', 'Esc로 현재 노트를 접으세요. 자동 분류된 위치는 알림에서 확인하고 ‘분류 변경’으로 바꿀 수 있어요.'],
+        ['접고 분류하기', 'Esc로 현재 노트를 접으세요. 섹션은 메모의 ‘분류’에서 직접 고르고, 알림의 ‘분류 변경’으로도 바꿀 수 있어요.'],
       ],
     },
     ...(api.petControls ? [{
@@ -1479,35 +1461,71 @@ function openTutorial() {
   show(0); updateHit(); api.focus();
 }
 
-/* 처음 실행 안내: 펫에게 건네기 → 우클릭 → 새 메모·대시보드. 보여주고 직접 해 보게 한다. */
+/* 처음 실행 안내(C안): 새 메모 → 접어서 자동 정리 → 일정 캡처를 펫에게. 화면마다 행동 하나를 직접 해 보게 한다. */
 let coach = null;
-function coachSignal(kind) { coach?.signal(kind); }
+function coachSignal(kind, note) { coach?.signal(kind, note); }
+/* 연습용 일정 캡처. 날짜는 일주일 뒤라 항상 미래다. */
+function coachSample() {
+  const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(18, 0, 0, 0);
+  const when = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 오후 6시';
+  const canvas = document.createElement('canvas'); canvas.width = 360; canvas.height = 200;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 360, 200);
+  g.fillStyle = '#2b3340'; g.fillRect(0, 0, 360, 44);
+  g.fillStyle = '#ffffff'; g.font = '600 20px sans-serif'; g.fillText('[공지] 팀 프로젝트', 18, 29);
+  g.fillStyle = '#1d2633'; g.font = '600 26px sans-serif'; g.fillText('발표자료 제출', 18, 94);
+  g.font = '22px sans-serif'; g.fillText(when + '까지', 18, 138);
+  return { url:canvas.toDataURL('image/png'), at:d.getTime(), when };
+}
+/** 연습 캡처가 펫에게 들어오면 사진과 일정이 든 메모를 만든다. 연습이라 알람은 켜지 않는다. */
+function addCoachSample(sample) {
+  let note = sample.noteId && byId(sample.noteId);
+  if (!note) {
+    if (modalKind === 'settings') closeSettings();
+    note = blankNote();
+    note.title = '연습: 발표자료 제출';
+    note.keyword = '발표자료';
+    note.text = '발표자료 제출 ' + sample.when + '까지';
+    note.photos.push(sample.url);
+    note.events.push(Object.assign(mkEvent({ title:'발표자료 제출', at:sample.at, deadline:true }), { alarm:false }));
+    note.orgHash = noteHash(note);
+    note.receivedAt = Date.now();
+    S.notes.unshift(note); sample.noteId = note.id; save();
+  }
+  openNote(note.id);
+  coachSignal('feed', note);
+}
 function openCoach(onEnd) {
   if (coach) return;
   const mod = info.platform === 'darwin' ? '⌘' : 'Ctrl';
+  const sample = coachSample();
   const petArt = () => h('span', { class:'coach-pet', html:C.charHTML(S.settings.character, S.settings.customChar) });
   const mouse = () => h('span', { class:'coach-mouse', 'aria-hidden':'true' }, h('i'), h('b'));
+  const addIcon = () => h('span', { class:'coach-icon add b1' }, h('b', {}, '＋'), h('small', {}, '새 메모'));
+  const box = (name, ...children) => h('div', { class:'coach-demo demo-' + name, 'aria-hidden':'true' }, ...children);
   const demos = {
-    feed: () => h('div', { class:'coach-demo demo-feed', 'aria-hidden':'true' }, h('span', { class:'coach-chip' }, '회의자료 준비'), petArt()),
-    dock: () => h('div', { class:'coach-demo demo-dock', 'aria-hidden':'true' }, petArt(), mouse(),
-      h('span', { class:'coach-tabs' }, h('em', {}, '업무'), h('em', {}, '생활'), h('em', {}, '아이디어'))),
-    use: () => h('div', { class:'coach-demo demo-use', 'aria-hidden':'true' },
-      h('span', { class:'coach-icon board b2' }, h('i', {}, iel('board', 18)), h('small', {}, '대시보드')),
-      h('span', { class:'coach-icon add b1' }, h('b', {}, '＋'), h('small', {}, '새 메모'))),
-    end: () => h('div', { class:'coach-demo demo-end', 'aria-hidden':'true' }, h('span', { class:'coach-btn' }, iel('gear', 16), '설정'), h('span', {}, '→ 튜토리얼 다시 보기')),
+    make: () => box('dock', petArt(), mouse(), h('span', { class:'coach-tabs' }, h('em', {}, '업무'), h('em', {}, '생활'), h('em', {}, '아이디어'))),
+    add: () => box('use', addIcon()),
+    fold: () => box('fold', h('span', { class:'coach-paper' }, '발표 연습하기'), h('span', {}, '→'), h('span', { class:'coach-tabs-still' }, h('em', {}, '업무'))),
+    // 직접 끌 수 있어야 해서 aria-hidden 을 두지 않는다
+    drop: () => h('div', { class:'coach-demo demo-drop' },
+      h('div', { class:'coach-sample', draggable:'true', title:'끌어서 펫에게 놓아요', ondragstart:e => {
+        e.dataTransfer.setData('text/plain', 'PeeKit 연습 일정');
+        e.dataTransfer.setData('text/html', '<img src="' + sample.url + '">');
+        e.dataTransfer.effectAllowed = 'copy';
+        e.dataTransfer.setDragImage(e.currentTarget, 40, 24);
+      } }, h('img', { src:sample.url, alt:'연습용 일정 캡처: 발표자료 제출 ' + sample.when + '까지', draggable:'false' })),
+      h('span', { 'aria-hidden':'true' }, '→'), petArt()),
+    end: () => box('end', h('span', { class:'coach-btn' }, iel('gear', 16), '설정'), h('span', {}, '→ 튜토리얼 다시 보기')),
   };
   const steps = [
-    { id:'feed', title:'글이나 사진을 펫 위에 끌어다 놓아 보세요',
-      text:'위처럼 글을 드래그해서 선택한 뒤 펫 위에 놓으면, 펫이 먹고 메모를 만들어 줘요. 사진 파일도 돼요.',
-      note:'참, 복사한 뒤 펫 위에서 ' + mod + '+V를 눌러도 메모가 만들어져요!', done:'펫이 메모를 만들었어요!' },
-    { id:'dock', title:'펫을 우클릭해 보세요',
-      text:'마우스 오른쪽 버튼을 누르면 옆에 정리된 메모(책갈피)가 펼쳐져요. 다시 누르면 접혀요.', done:'책갈피가 펼쳐졌어요!' },
-    { id:'use', title:'새 메모를 쓰거나 대시보드를 열어 보세요',
-      text:'책갈피 맨 위의 검은 칸을 누르면 대시보드가 열리고, 그 옆의 점선 ＋ 칸을 누르면 새 메모를 쓸 수 있어요.', done:'좋아요! 이제 쓸 준비가 됐어요.' },
-    { id:'end', title:'더 자세한 사용법은 설정에 있어요',
-      text:'대시보드 오른쪽 위의 ⚙ 설정에서 ‘튜토리얼 다시 보기’를 누르면 검색, 버리기 같은 방법도 볼 수 있어요.' },
+    { id:'make', demo:'make', title:'새 메모를 만들어 보세요', text:'펫을 마우스 오른쪽 버튼으로 눌러 책갈피를 열어 보세요.' },
+    { id:'fold', demo:'fold', title:'한 줄 쓰고 접어 보세요', text:'메모에 한 줄 쓰고 Esc를 누르거나 닫으면 책갈피에 들어가요.', note:'섹션은 메모의 ‘분류’에서 직접 골라요.' },
+    { id:'drop', demo:'drop', title:'일정 캡처를 펫에게 놓아 보세요', text:'위의 캡처를 끌어 펫 위에 놓으면 일정까지 저장해요.',
+      note:'복사한 글이나 사진은 펫 위에서 ' + mod + '+V를 눌러도 메모가 돼요.' },
+    { id:'end', demo:'end', title:'다 해 봤어요!', text:'알림 시간과 전체 사용법은 대시보드 오른쪽 위 ⚙ 설정에 있어요.' },
   ];
-  let i = 0, doneStep = false, since = 0, timer = 0;
+  let i = 0, doneStep = false, timer = 0;
   const progress = h('small'), title = h('h2', { id:'coach-title' }), text = h('p'), note = h('p', { class:'coach-note' }),
     status = h('p', { class:'coach-status', role:'status' }), demoBox = h('div');
   const skip = h('button', { type:'button', class:'btn', onclick:() => finish() }, '건너뛰기');
@@ -1517,27 +1535,38 @@ function openCoach(onEnd) {
   function go(n) {
     clearTimeout(timer);
     if (n >= steps.length) { finish(); return; }
-    i = n; doneStep = false; since = Date.now();
+    i = n; doneStep = false;
     const st = steps[i];
-    progress.textContent = st.id === 'end' ? '안내 끝' : '시작 가이드 · ' + (i + 1) + ' / 3';
+    progress.textContent = st.id === 'end' ? '안내 끝' : '3가지만 해 볼게요 · ' + (i + 1) + ' / 3';
     title.textContent = st.title; text.textContent = st.text;
     note.textContent = st.note || ''; note.hidden = !st.note;
-    status.textContent = st.id === 'end' ? '' : '직접 해 보세요. 못 하겠으면 ‘다음’을 눌러도 돼요.';
+    status.textContent = '';
     next.textContent = st.id === 'end' ? '마치기' : '다음';
     skip.hidden = st.id === 'end';
-    demoBox.replaceChildren(demos[st.id]());
+    demoBox.replaceChildren(demos[st.demo]());
     updateHit();
+  }
+  function done(message, wait) {
+    doneStep = true; status.textContent = '✓ ' + message;
+    timer = setTimeout(() => go(i + 1), wait);
   }
   function finish() {
     clearTimeout(timer); coach = null; panel.remove(); updateHit(); onEnd?.();
   }
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); finish(); } });
-  coach = { signal(kind) {
-    const st = steps[i];
-    if (doneStep || !st || Date.now() - since < 2500) return;
-    if (!(st.id === kind || (st.id === 'use' && (kind === 'new' || kind === 'board')))) return;
-    doneStep = true; status.textContent = '✓ ' + st.done;
-    timer = setTimeout(() => go(i + 1), st.id === 'use' ? 1800 : 1500);
+  coach = { sample, signal(kind, signalled) {
+    const id = steps[i]?.id;
+    if (doneStep || !id) return;
+    if (id === 'make' && kind === 'dock') {
+      text.textContent = '좋아요! 책갈피를 하나 고른 뒤 맨 위의 점선 ＋를 눌러 보세요.';
+      demoBox.replaceChildren(demos.add());
+    } else if (id === 'make' && kind === 'new') done('새 메모가 열렸어요!', 1200);
+    else if (id === 'fold' && kind === 'empty') status.textContent = '빈 메모는 남지 않아요. ＋를 눌러 한 줄 쓰고 접어 보세요.';
+    else if (id === 'fold' && kind === 'fold') done('‘' + secOf(signalled).name + '’ 책갈피에 넣었어요.', 2800);
+    else if (id === 'drop' && kind === 'feed') {
+      done(signalled?.events.length ? sample.when + ' 일정을 저장했어요. 마감 전에는 펫이 말풍선으로 알려 줘요.' : '펫이 메모를 만들었어요!', 3500);
+      panel.classList.add('celebrate');
+    }
   } };
   document.body.append(panel); go(0);
 }
@@ -1691,15 +1720,6 @@ function applyResult(n, r) {
   if (!n.kwManual && !n.title.trim() && r.title) n.title = r.title;
   if (r.summary.length) n.summary = r.summary;
   n.aiSource = r.src;
-  if (!n.secManual) {
-    if (r.section && r.src !== 'local') {
-      const normalize = name => name.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-      const match = S.sections.find(s => normalize(s.name) === normalize(r.section));
-      const name = P.shortSectionName(r.section, r.keyword);
-      const section = match || (name && (S.sections.find(s => normalize(s.name) === normalize(name)) || addSection(name)));
-      if (section) n.sectionId = section.id;
-    } else if (!secIdOf(n)) n.sectionId = guessSection(n);
-  }
   const added = []; for (const ev of r.events) { const e = addEvent(n, ev); if (e) added.push(e); }
   return added;
 }
@@ -2042,9 +2062,9 @@ async function openSettings() {
           !notes.every(note => typeof note?.title === 'string' && note.title.trim() && typeof note.body === 'string' && note.body.trim())) {
           throw Error('회의록 정리 결과를 읽지 못했어요. 다시 시도해 주세요.');
         }
-        const destination = addSection(section) || addSection('회의록');
+        const destination = S.sections.find(x => x.name === section.trim());
         const cards = notes.map(({title,body}) => {
-          const note = blankNote(destination.id);
+          const note = blankNote(destination?.id ?? '');
           note.title = title.trim();
           note.text = body.trim() + (source ? '\n\n원문 ' + source : '');
           note.orgHash = noteHash(note);
@@ -2053,8 +2073,8 @@ async function openSettings() {
         S.notes.unshift(...cards);
         save();
         meeting.value = '';
-        feedback.textContent = destination.name + ' 섹션에 메모 ' + cards.length + '장을 저장했어요.';
-        openSec = destination.id;
+        feedback.textContent = (destination?.name || '분류 없음') + '에 메모 ' + cards.length + '장을 저장했어요.';
+        openSec = destination?.id ?? openSec;
         renderTabs();
       } catch (error) { feedback.textContent = error.message; }
       finally { split.disabled = false; meeting.readOnly = false; }
@@ -2223,14 +2243,13 @@ async function openSettings() {
       h('span', { class: 'lbl' }, `메모 ${notesIn(x.id).length}개`),
       h('button', { class: 'btn' + (armedDel[x.id] ? ' del armed' : ''), type: 'button', onclick: () => {
         if (!armedDel[x.id]) { armedDel[x.id] = 1; render(); setTimeout(() => { if (armedDel[x.id]) { delete armedDel[x.id]; render(); } }, 3000); return; }
-        for (const n of notesIn(x.id)) { n.sectionId = ''; n.secManual = false; }
-        S.sections = S.sections.filter((y) => y !== x); if (openSec === x.id) openSec = null; save(); renderTabs(); render();
+        removeSection(x); render();
       } }, armedDel[x.id] ? '정말 지울까요? (메모는 남아요)' : '지우기'))),
     (() => { const inp = h('input', { type: 'text', maxlength: '10', placeholder: '새 섹션 이름 (예: 공부)', 'aria-label': '새 섹션 이름', style: 'flex:0 1 200px' });
       const add = () => { if (addSection(inp.value)) { renderTabs(); render(); } };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) add(); });
       return h('div', { class: 'row' }, inp, h('button', { class: 'btn', type: 'button', onclick: add }, '섹션 추가')); })(),
-    h('p', { class: 'note' }, '메모를 접으면 내용에 맞는 섹션으로 알아서 넣어줘요. 메모지 위쪽의 분류에서 직접 바꿀 수도 있어요.'));
+    h('p', { class: 'note' }, '섹션은 메모지 위쪽의 분류에서 직접 골라요. 책갈피의 섹션을 위로 끌어올리면 삭제할 수 있어요.'));
   function render() {
     if (m.hidden || modalKind !== 'settings') return;
     const panelScroll = m.querySelector('.panel')?.scrollTop || 0;
@@ -2940,7 +2959,7 @@ function showFilingNotice(n, quickSave = false) {
   if (quickSave) quickSaveToast?.remove();
   const section = secOf(n).name;
   const title = n.secManual ? section + '에 저장했어요.' :
-    secIdOf(n) ? section + '에 자동 분류했어요.' : '분류 없음으로 저장했어요.';
+    secIdOf(n) ? section + '에 저장했어요.' : '분류 없음으로 저장했어요.';
   const changeSection = () => {
     if (!byId(n.id)) return;
     const notice = toast({ title: '메모 분류 변경', body: displayTitle(n),
@@ -2976,8 +2995,7 @@ function renderBoard() {
   const groups = h('div', { id: 'overview-groups' });
   const quick = h('input', { type: 'text', placeholder: '메모 쓰기', 'aria-label': '빠른 메모', required: true });
   const quickSection = h('select', { class: 'overview-quick-section', 'aria-label': '빠른 메모 섹션' },
-    // 기본은 자동 분류: 메모를 정리할 때 내용에 맞는 섹션으로 넣는다.
-    h('option', { value: '' }, '저장 시 자동 분류'),
+    h('option', { value: '' }, '분류 없음'),
     S.sections.map((section) => h('option', { value: section.id }, section.name)));
   if (S.overviewDraft) {
     quick.value = S.overviewDraft.text || '';
@@ -3475,7 +3493,7 @@ async function boot() {
     try { portraitTheme = await window.MemoThemes.paletteFromPortrait(S.settings.customChar); }
     catch { portraitTheme = null; }
   }
-  for (const n of S.notes) if (n.sectionId === undefined) { n.sectionId = guessSection(n); n.secManual = false; } // 섹션이 생기기 전 메모
+  for (const n of S.notes) if (n.sectionId === undefined) { n.sectionId = ''; n.secManual = false; } // 섹션이 생기기 전 메모
   keys = await api.keyStatus().catch(() => keys);
   if (!Number.isInteger(S.settings.petVolume) || S.settings.petVolume < 0 || S.settings.petVolume > 100) S.settings.petVolume = DEFAULTS.petVolume;
   if (![56, 64, 72, 80, 88, 96, 112, 128].includes(S.settings.petSize)) S.settings.petSize = 72;

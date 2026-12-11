@@ -304,3 +304,10 @@
   .coach-chip, .demo-feed .coach-pet, .coach-mouse b, .coach-tabs, .demo-use .coach-icon > :first-child { animation:none; }
   .coach-chip { transform:translate(60px,0); }
 }
+.coach-demo.demo-drop, .coach-demo.demo-fold { height:96px; }
+.coach-sample { cursor:grab; line-height:0; border:1px solid var(--mikkang-line,#c4bcae); border-radius:8px; overflow:hidden; }
+.coach-sample img { display:block; width:144px; height:80px; pointer-events:none; }
+.coach-paper { padding:10px 14px; background:#fff3b0; border:1px solid #d8c870; border-radius:6px; font-size:13px; }
+.coach-tabs-still em { font-style:normal; font-size:12px; padding:3px 10px; border-radius:6px 0 0 6px; background:#cfe3f7; border:1px solid #9bbbd8; }
+#peekit-coach.celebrate .demo-drop .coach-pet { animation:coach-eat .8s ease-in-out 3; }
+@media (prefers-reduced-motion:reduce) { #peekit-coach.celebrate .demo-drop .coach-pet { animation:none; } }

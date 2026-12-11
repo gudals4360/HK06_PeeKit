@@ -255,6 +255,28 @@ const overlayHandle = (channel, fn, rejected = { ok: false }) =>
 const overlayOn = (channel, fn) =>
   ipcMain.on(channel, (event, ...args) => { if (fromOverlay(event)) fn(event, ...args); });
 
+// 메모 내리기: Windows 작업 표시줄에 메모마다 단추를 하나 만든다. 누르면 메모를 다시 열고 단추를 없앤다.
+const minimizedNotes = new Map();
+overlayOn('note:minimize', (_event, id, title) => {
+  if (process.platform !== 'win32' || typeof id !== 'string' || !id) return;
+  minimizedNotes.get(id)?.destroy();
+  const holder = new BrowserWindow({ width: 280, height: 90, show: false, resizable: false, maximizable: false,
+    title: String(title || '메모').slice(0, 60), webPreferences: { sandbox: true } });
+  holder.removeMenu();
+  holder.setAppDetails({ appId: 'com.mikangscone.bookmarkmemo.note.' + id });
+  holder.minimize();
+  // restore 콜백 안에서 바로 창을 없애면 Windows에서 앱이 죽어서, 감추고 다음 차례에 없앤다.
+  holder.once('restore', () => setTimeout(() => {
+    if (holder.isDestroyed()) return;
+    holder.hide();
+    send('open-note', id);
+    setTimeout(() => { if (!holder.isDestroyed()) holder.destroy(); }, 300);
+  }, 50));
+  holder.on('closed', () => { if (minimizedNotes.get(id) === holder) minimizedNotes.delete(id); });
+  minimizedNotes.set(id, holder);
+});
+overlayOn('note:restored', (_event, id) => minimizedNotes.get(id)?.destroy());
+
 ipcMain.on('state:flush', (event, state) => {
   if (!fromOverlay(event)) { event.returnValue = false; return; }
   try { store.saveState(state); usage.observe(state, false); event.returnValue = true; }

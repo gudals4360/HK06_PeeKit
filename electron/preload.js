@@ -45,5 +45,7 @@ contextBridge.exposeInMainWorld('api', {
   onDisplay: on('display'),
   onCommand: on('cmd'),
   onOpenNote: on('open-note'),
+  minimizeMemo: (id, title) => ipcRenderer.send('note:minimize', id, title),
+  restoreMemo: (id) => ipcRenderer.send('note:restored', id),
   onBlur: on('win-blur'),
 });
