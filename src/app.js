@@ -1382,7 +1382,7 @@ function openTutorial() {
       title:'펫에서 책갈피 열기', image:'tutorial/shelf.png', alt:'문어를 우클릭해 펼친 책갈피',
       tips:[
         ['책갈피 열고 닫기', '펫 위에서 마우스 오른쪽 버튼을 짧게 누르세요. 다시 누르면 접혀요.'],
-        ['오늘 일정 확인', '같은 오른쪽 버튼을 1초간 누르면 펫이 오늘 브리핑을 보여줘요.'],
+        ['오늘 일정 확인', '같은 오른쪽 버튼을 꾹 누르고 메뉴에서 ‘오늘 일정’을 고르면 펫이 오늘 브리핑을 보여줘요.'],
         ['다른 앱에서 열기', mod + '+Shift+M을 누르면 펫을 찾지 않고도 책갈피를 펼칠 수 있어요.'],
       ],
     }] : []),
@@ -1576,7 +1576,7 @@ function welcomeFirstRun() {
   const speaker = activePetId || petIdFor(S.settings.character) || S.settings.character;
   const desktopPet = !!api.petScheduleSpeech && petPresent;
   const line = voiceLine('welcome', { desktopPet },
-    desktopPet ? '반가워요! 저를 우클릭하면 메모 책갈피가 열려요. 오른쪽 버튼을 1초 누르고 있으면 오늘 일정을 알려드려요!'
+    desktopPet ? '반가워요! 저를 우클릭하면 메모 책갈피가 열려요. 오른쪽 버튼을 꾹 누르면 메모 쓰기와 오늘 일정 메뉴가 나와요!'
       : '반가워요! 화면 오른쪽 책갈피를 누르면 메모가 열려요. + 버튼으로 새 메모를 써 보세요!', speaker);
   // 펫 창이 막 뜨는 중이면 말풍선을 못 띄우니 몇 번 다시 시도한다.
   const speak = async (attempt = 0) => {
@@ -2278,7 +2278,7 @@ async function openSettings() {
       h('div', { class: 'row' }, h('label', { style: 'min-width:96px' }, '표시 방식'), settingControl('modeOverride', [['auto', '펫에서 열기'], ['desktop', '책갈피 표시']], () => {
         dockFolded = false; api.applySettings({ modeOverride: st.modeOverride }); applyMode();
       })),
-      h('p', { class: 'note' }, '우클릭하면 책갈피가 열리고 닫혀요. 오른쪽 버튼을 1초 누르면 오늘 브리핑을 볼 수 있어요.'),
+      h('p', { class: 'note' }, '우클릭하면 책갈피가 열리고 닫혀요. 오른쪽 버튼을 꾹 누르면 메모 쓰기, 오늘 일정이 있는 메뉴가 열려요.'),
       info.platform === 'darwin' && h('p', { class: 'note' }, 'Mac에서는 Control을 누른 채 펫을 클릭해도 우클릭이 돼요. 집중 모드는 화면 위 메뉴 막대의 PeeKit 아이콘에서 켜고 끌 수 있어요.'),
       h('div', { class: 'row' }, h('label', { style: 'min-width:96px' }, '가장자리 미리보기'), settingControl('peek', [[true, '켜기'], [false, '끄기']])),
       h('div', { class: 'row' }, h('label', {}, '미리보기 속도'), settingControl('peekDelay', [[200, '0.2초'], [600, '0.6초'], [1000, '1초 (기본)']])),

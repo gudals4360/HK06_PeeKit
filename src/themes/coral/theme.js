@@ -5,7 +5,7 @@
     color: '#bdd9ef', ink: '#37566e', className: 'coral-otter-avatar',
     voice: {
       description: '잠깐 갸웃하고, 느긋한 ~다요 말투로 메모를 챙기는 해달.',
-      welcome: ({ desktopPet }) => desktopPet ? '반갑다요! 나를 우클릭하면 책갈피가 열린다요. 오른쪽 버튼을 1초 꾹 누르면 오늘 일정을 들려준다요.' : '반갑다요! 화면 가장자리의 책갈피를 누르면 메모가 열린다요. + 버튼으로 새 메모를 쓴다요.',
+      welcome: ({ desktopPet }) => desktopPet ? '반갑다요! 나를 우클릭하면 책갈피가 열린다요. 오른쪽 버튼을 꾹 누르면 메모 쓰기랑 오늘 일정 메뉴가 나온다요.' : '반갑다요! 화면 가장자리의 책갈피를 누르면 메모가 열린다요. + 버튼으로 새 메모를 쓴다요.',
       greeting: () => '어어… 반갑다요! 옆에 자리 있다요.',
       completed: ({ count }) => count ? `하나 끝냈다요. 남은 일은 ${count}개다요.` : '다 했다요. 이제 조개 소리 들을 시간이다요.',
       noteSummary: ({ notes, sections }) => `하나씩 세 봤다요. 섹션 ${sections}곳에 메모가 ${notes}개다요.`,

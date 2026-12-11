@@ -70,7 +70,7 @@ interface Companion {
 
 let petSize = 72;
 const PASTE_HOVER_MS = 600;
-const BRIEFING_HOLD_MS = 1000;
+const MENU_HOLD_MS = 600;
 
 function sizeSpecies(species: SpeciesConfig): SpeciesConfig {
   const idle = species.animations.idle;
@@ -175,7 +175,7 @@ async function main(): Promise<void> {
   let reply: { pet: Companion; text: string; at: number } | null = null;
   let pointer: Vec2 = { x: -1000, y: -1000 };
   let held: { samples: PointerSample[]; pet: Companion; pointerId: number; start: Vec2; offset: Vec2; region: ReturnType<typeof faceRegion>; since: number; dragging: boolean; exitedFocus: boolean } | null = null;
-  let rightPress: { pet: Companion; pointerId: number; timer: number; briefed: boolean } | null = null;
+  let rightPress: { pet: Companion; pointerId: number; timer: number; menuOpened: boolean } | null = null;
   let activeBriefing: { pet: Companion; until: number } | undefined;
   let perchedId: string | null = null;
   // One reversible timeline keeps a quick second click on the same arc.
@@ -332,8 +332,12 @@ async function main(): Promise<void> {
       menuSpeaker.bubble.setAttribute('data-guide', '');
     }
   }
-  const petMenu = new PetQuickMenu(toggleToy, () => focusMode, () => setFocusMode(!focusMode));
-  gestureTips.push({id:'pet:focus',instruction:'조용히 쓰고 싶으면 Shift를 누르고 나를 우클릭해서 집중 모드를 켜'},
+  const petMenu = new PetQuickMenu(toggleToy, () => focusMode, () => setFocusMode(!focusMode), () => {
+    if (!menuSpeaker) return;
+    briefingHold = menuSpeaker;
+    requestBriefing(menuSpeaker.species.id);
+  });
+  gestureTips.push({id:'pet:focus',instruction:'조용히 쓰고 싶으면 나를 오른쪽 버튼으로 꾹 눌러서 집중 모드를 켜'},
     {id:'pet:guide-setting',instruction:'기능 설명을 쉬고 싶으면 설정에서 펫 기능 설명을 꺼'});
   const emptyPaper = new EmptyRosterPaper((anchor) => petMenu.open(anchor, false, false, true));
   const briefingCard = document.createElement('button');
@@ -724,8 +728,25 @@ async function main(): Promise<void> {
     lastPointerAt = performance.now();
     updateMouseTarget();
   });
-  const requestBriefing = registerGesture('pet:briefing', '오늘 일정이 궁금하면 내 위에서 마우스 오른쪽 버튼을 꾹 눌러', window.petAPI.requestBriefing);
+  const requestBriefing = registerGesture('pet:briefing', '오늘 일정이 궁금하면 오른쪽 버튼을 꾹 눌러서 ‘오늘 일정’을 골라', window.petAPI.requestBriefing);
   const openBookmarks = registerGesture('pet:bookmarks', '책갈피를 펼치려면 나를 가볍게 우클릭해', window.petAPI.openBookmarks);
+  // 메모가 하나도 없는데 펫을 왼쪽으로 여러 번 누르면 쓰는 법을 알려준다.
+  let leftClicks = { pet: undefined as Companion | undefined, count: 0, at: 0 };
+  function hintFirstMemo(pet: Companion, now: number) {
+    const count = leftClicks.pet === pet && now - leftClicks.at < 2000 ? leftClicks.count + 1 : 1;
+    leftClicks = { pet, count: count % 3, at: now };
+    if (count < 3) return;
+    void window.petAPI.hasMemos().then(has => {
+      if (has || held || petMenu.isOpen || !pets.includes(pet)) return;
+      hush(pet);
+      pet.state.transition('idle');
+      const at = performance.now();
+      pet.bubble.textContent = voiceTip(pet.species.id, { id: 'pet:first-memo', instruction: '메모를 쓰려면 우클릭하거나 꾹 눌러 보세요.' });
+      pet.speechStart = at;
+      pet.until = pet.speakingUntil = at + 7000;
+      pet.bubble.hidden = false;
+    });
+  }
   function cancelRightPress() {
     if (rightPress) window.clearTimeout(rightPress.timer);
     rightPress = null;
@@ -743,13 +764,15 @@ async function main(): Promise<void> {
         petMenu.open(pointer, hasToy(pet), toyEnabled);
         return;
       }
+      // 꾹 누르면 Shift+우클릭과 같은 펫 메뉴를 연다.
+      const anchor = { ...pointer };
       const timer = window.setTimeout(() => {
         if (!rightPress) return;
-        rightPress.briefed = true;
-        briefingHold = pet;
-        requestBriefing(pet.species.id);
-      }, BRIEFING_HOLD_MS);
-      rightPress = { pet, pointerId: event.pointerId, timer, briefed: false };
+        rightPress.menuOpened = true;
+        menuSpeaker = pet;
+        petMenu.open(anchor, hasToy(pet), toyEnabled);
+      }, MENU_HOLD_MS);
+      rightPress = { pet, pointerId: event.pointerId, timer, menuOpened: false };
       canvas.setPointerCapture(event.pointerId);
       return;
     }
@@ -769,9 +792,9 @@ async function main(): Promise<void> {
   });
   function release(event: Event) {
     if (rightPress && (!(event instanceof PointerEvent) || event.pointerId === rightPress.pointerId)) {
-      const { briefed, pet } = rightPress;
+      const { menuOpened, pet } = rightPress;
       cancelRightPress();
-      if (event instanceof PointerEvent && event.type === 'pointerup' && !briefed) {
+      if (event instanceof PointerEvent && event.type === 'pointerup' && !menuOpened) {
         activeBriefing = undefined;
         briefingHold = undefined;
         const pos = petPosition(pet);
@@ -794,6 +817,7 @@ async function main(): Promise<void> {
       cue(pet, 'fly', performance.now(), pet.facing >= 5 ? -1 : 1);
     } else if (event.type === 'pointerup' && !exitedFocus) {
       const now = performance.now();
+      hintFirstMemo(pet, now);
       if (pet.chasing) return;
       if (pet.species.behavior.greeting && (pet.nextBurstAt ?? 0) > now) return;
       pet.pendingResponse = undefined;
@@ -898,7 +922,7 @@ async function main(): Promise<void> {
     }, side, now);
     if (action === 'ink') playPetSound(pet.species.id, 'gesture', .46); // @pet-tip octopus:ink 문어가 먹물을 뿜는 모습을 보고 싶으면 문어를 더블클릭해
   });
-  onGesture('contextmenu', 'pet:menu', '펫 메뉴가 궁금하면 Shift를 누른 채 나를 우클릭해', (event) => {
+  onGesture('contextmenu', 'pet:menu', '펫 메뉴가 궁금하면 나를 오른쪽 버튼으로 꾹 눌러', (event) => {
     event.preventDefault();
     if (!event.shiftKey || petMenu.isOpen) return;
     pointer = { x: event.clientX, y: event.clientY };

@@ -36,11 +36,12 @@ export const IPC = {
   REQUEST_BRIEFING: 'pet:requestBriefing',
   SHOW_BRIEFING: 'pet:showBriefing',
   SCHEDULE_SPEECH: 'pet:scheduleSpeech',
+  HAS_MEMOS: 'pet:hasMemos',
   CURSOR_POINT: 'pet:cursorPoint',
 } as const;
 
 export type SceneCommand = 'demo' | 'quiet' | 'toy' | 'toggle-focus';
-export type PetMenuAction = { kind: 'select' | 'dismiss'; id: string } | { kind: 'hide' | 'quit' | 'recent-note' | 'toggle-pet-mute' };
+export type PetMenuAction = { kind: 'select' | 'dismiss'; id: string } | { kind: 'hide' | 'quit' | 'new' | 'recent-note' | 'toggle-pet-mute' };
 export interface PetMenuSpecies { id: string; label: string; selected: boolean; visible: boolean; dismissed: boolean }
 
 export interface DroppedPhoto { name: string; type: string; bytes: ArrayBuffer }
@@ -94,6 +95,7 @@ export interface PetAPI {
   photoError(message: string): void;
   openBookmarks(anchor: Rect & { species: string }): void;
   openOverview(): void;
+  hasMemos(): Promise<boolean>;
   requestBriefing(id: string): void;
   onBriefing(callback: (id: string, text: string) => void): void;
   onScheduleSpeech(callback: (text: string, id: string) => void): void;

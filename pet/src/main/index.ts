@@ -79,8 +79,8 @@ function watchActiveSpecies(speciesId: string, publish: (scene: SpeciesConfig) =
 export function startPet(notifyVisibilityChange: () => void, openBookmarks: (anchor: Rect & { species?: string }) => void, onMenuSelection: (id: string, portrait?: string) => void, requestBriefing: (id: string) => void,
   onPhotos: (photos: DroppedPhoto[], newMemo?: boolean) => void,
   onPhotoError: (message: string) => void,
-  openOverview: (target?: 'recent-note' | 'toggle-pet-mute') => void, onContent: (content: { imageUrl: string; text: string }) => void,
-  onSpeciesChanged?: () => void) {
+  openOverview: (target?: 'new' | 'recent-note' | 'toggle-pet-mute') => void, onContent: (content: { imageUrl: string; text: string }) => void,
+  onSpeciesChanged?: () => void, hasMemos: () => boolean = () => true) {
   onVisibilityChange = notifyVisibilityChange;
   registerAssetProtocolHandler();
   ensureLocalSpeciesRoot();
@@ -189,6 +189,7 @@ export function startPet(notifyVisibilityChange: () => void, openBookmarks: (anc
     const bounds = window.getContentBounds();
     return { x: cursor.x - bounds.x, y: cursor.y - bounds.y, fileDrag: windowManager.fileDragActive() };
   });
+  ipcMain.handle(IPC.HAS_MEMOS, (event) => event.sender !== window.webContents || hasMemos());
   ipcMain.handle(IPC.PET_MENU_SPECIES, (event) => {
     if (event.sender !== window.webContents) return [];
     return speciesOptions();

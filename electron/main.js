@@ -502,7 +502,8 @@ app.whenReady().then(() => {
     send('cmd', 'pet-bookmarks', { ...anchor, x: anchor.x - origin.x, y: anchor.y - origin.y });
   }, (id, portrait) => send('pet-menu-selected', id, portrait),
   (id) => send('pet-briefing-request', id), (photos, newMemo) => send('pet-photos', photos, newMemo),
-  (message) => send('pet-photo-error', message), (target) => send('cmd', target || 'board'), (content) => send('pet-content', content), usage.petChanged);
+  (message) => send('pet-photo-error', message), (target) => send('cmd', target || 'board'), (content) => send('pet-content', content), usage.petChanged,
+  () => !!store.loadState()?.notes?.some((n) => n.text?.trim() || n.title?.trim() || n.keyword?.trim() || n.photos?.length || n.stickers?.length));
   createOverlay();
   createTray();
   registerShortcuts();

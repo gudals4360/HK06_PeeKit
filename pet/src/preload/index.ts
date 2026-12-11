@@ -32,6 +32,7 @@ const petAPI: PetAPI = {
   photoError(message) { ipcRenderer.send(IPC.PHOTO_ERROR, message); },
   openBookmarks(anchor) { ipcRenderer.send(IPC.OPEN_BOOKMARKS, anchor); },
   openOverview() { ipcRenderer.send(IPC.OPEN_OVERVIEW); },
+  hasMemos() { return ipcRenderer.invoke(IPC.HAS_MEMOS); },
   requestBriefing(id) { ipcRenderer.send(IPC.REQUEST_BRIEFING, id); },
   onBriefing(callback) { ipcRenderer.on(IPC.SHOW_BRIEFING, (_event, id: string, text: string) => callback(id, text)); },
   onScheduleSpeech(callback) { ipcRenderer.on(IPC.SCHEDULE_SPEECH, (_event, text: string, id: string) => callback(text, id)); },
